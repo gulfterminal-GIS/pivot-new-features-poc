@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>عارض صور الأقمار الصناعية | Satellite Image Viewer</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+
+    <!-- Google Fonts - Arabic Support -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+    <!-- Flatpickr Date Picker -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+
+    <!-- Custom Styles -->
+    <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="hidden">
+        <div class="loader-container">
+            <div class="satellite-loader">
+                <div class="orbit">
+                    <div class="satellite">
+                        <i class="fas fa-satellite"></i>
+                    </div>
+                </div>
+                <div class="earth">
+                    <i class="fas fa-globe-africa"></i>
+                </div>
+            </div>
+            <div class="loading-text">
+                <span class="loading-message">جاري معالجة بيانات القمر الصناعي...</span>
+                <span class="loading-progress"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="app-header">
+        <div class="header-content">
+            <div class="logo">
+                <i class="fas fa-satellite-dish"></i>
+                <h1>عارض صور الأقمار الصناعية</h1>
+            </div>
+            <div class="header-actions">
+                <button id="languageToggle" class="btn-icon" title="English/العربية">
+                    <i class="fas fa-language"></i>
+                </button>
+                <button id="themeToggle" class="btn-icon" title="تبديل السمة">
+                    <i class="fas fa-moon"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Map Container -->
+        <div id="map"></div>
+
+        <!-- Control Panel (Right Side for RTL) -->
+        <div id="controlPanel" class="panel control-panel">
+            <div class="panel-header">
+                <h3><i class="fas fa-sliders-h"></i> لوحة التحكم</h3>
+                <button class="btn-collapse" id="collapseControl">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+            </div>
+
+            <div class="panel-content">
+                <!-- Index Selection -->
+                <div class="control-section">
+                    <label class="control-label">
+                        <i class="fas fa-layer-group"></i>
+                        نوع المؤشر
+                    </label>
+                    <div class="select-wrapper">
+                        <select id="indexSelector" class="control-select">
+                            <option value="truecolor">الألوان الطبيعية (True Color)</option>
+                            <option value="ndvi" selected>مؤشر الغطاء النباتي (NDVI)</option>
+                            <option value="ndwi">مؤشر المياه (NDWI)</option>
+                            <option value="ndmi">مؤشر الرطوبة (NDMI)</option>
+                            <option value="savi">مؤشر النباتات المعدل (SAVI)</option>
+                            <option value="mcari">مؤشر الكلوروفيل (MCARI)</option>
+                            <option value="ndsi">مؤشر الثلوج (NDSI)</option>
+                            <option value="lwci">مؤشر محتوى الماء (LWCI)</option>
+                        </select>
+                        <i class="fas fa-chevron-down select-icon"></i>
+                    </div>
+                    <p class="control-hint" id="indexDescription">
+                        يقيس صحة النباتات والغطاء النباتي
+                    </p>
+                </div>
+
+                <!-- Date Selection -->
+                <div class="control-section">
+                    <label class="control-label">
+                        <i class="fas fa-calendar-alt"></i>
+                        تاريخ الصورة
+                    </label>
+                    <input type="text" id="dateSelector" class="control-input date-input" placeholder="اختر التاريخ">
+                </div>
+
+                <!-- Drawing Tools -->
+                <div class="control-section">
+                    <label class="control-label">
+                        <i class="fas fa-draw-polygon"></i>
+                        أدوات الرسم
+                    </label>
+                    <div class="drawing-tools">
+                        <!-- Add this new button -->
+                        <button id="drawCenterPoint" class="btn-tool" title="تحديد مركز ونصف قطر">
+                            <i class="fas fa-crosshairs"></i>
+                            <span>مركز</span>
+                        </button>
+                        <button id="drawCircle" class="btn-tool" title="رسم دائرة">
+                            <i class="fas fa-circle"></i>
+                            <span>دائرة</span>
+                        </button>
+                        <button id="drawPolygon" class="btn-tool" title="رسم مضلع">
+                            <i class="fas fa-draw-polygon"></i>
+                            <span>مضلع</span>
+                        </button>
+                        <button id="drawRectangle" class="btn-tool" title="رسم مستطيل">
+                            <i class="fas fa-square"></i>
+                            <span>مستطيل</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="control-section actions">
+                    <button id="loadImageBtn" class="btn-primary" disabled>
+                        <i class="fas fa-satellite"></i>
+                        <span>عرض صورة القمر الصناعي</span>
+                    </button>
+                    <button id="clearShapeBtn" class="btn-secondary">
+                        <i class="fas fa-trash-alt"></i>
+                        <span>مسح الرسم</span>
+                    </button>
+                </div>
+
+                <!-- Quick Location -->
+                <div class="control-section">
+                    <label class="control-label">
+                        <i class="fas fa-map-marker-alt"></i>
+                        الانتقال السريع
+                    </label>
+                    <button id="goToFarm" class="btn-location">
+                        <i class="fas fa-farm"></i>
+                        <span>مزارع أبناء الوادي</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Panel (Left Side for RTL) -->
+        <div id="resultsPanel" class="panel results-panel hidden">
+            <div class="panel-header">
+                <h3><i class="fas fa-chart-pie"></i> نتائج التحليل</h3>
+                <button class="btn-close" id="closeResults">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="panel-content">
+                <!-- Image Preview -->
+                <!-- Image Preview -->
+                <div class="result-section image-preview-section">
+                    <h4><i class="fas fa-images"></i> صور القمر الصناعي</h4>
+
+                    <div class="dual-images">
+                        <!-- Index Image -->
+                        <div class="image-box">
+                            <div class="image-box-title" id="indexImageTitle">صورة المؤشر</div>
+                            <div class="image-container">
+                                <img id="satelliteImage" src="" alt="صورة المؤشر">
+                                <div class="image-overlay">
+                                    <button id="downloadImage" class="btn-icon-sm" title="تحميل">
+                                        <i class="fas fa-download"></i>
+                                    </button>
+                                    <button id="fullscreenImage" class="btn-icon-sm" title="تكبير">
+                                        <i class="fas fa-expand"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- True Color Image -->
+                        <div class="image-box" id="trueColorBox">
+                            <div class="image-box-title">الألوان الطبيعية</div>
+                            <div class="image-container">
+                                <img id="trueColorImage" src="" alt="الألوان الطبيعية">
+                                <div class="image-overlay">
+                                    <button id="downloadTrueColor" class="btn-icon-sm" title="تحميل">
+                                        <i class="fas fa-download"></i>
+                                    </button>
+                                    <button id="fullscreenTrueColor" class="btn-icon-sm" title="تكبير">
+                                        <i class="fas fa-expand"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Metadata -->
+                <div class="result-section metadata-section">
+                    <h4><i class="fas fa-info-circle"></i> معلومات الصورة</h4>
+                    <div class="metadata-grid" id="metadataContent">
+                        <!-- Filled dynamically -->
+                    </div>
+                </div>
+
+                <!-- Health Assessment -->
+                <div class="result-section health-section">
+                    <h4><i class="fas fa-heartbeat"></i> تقييم الصحة</h4>
+                    <div id="healthAssessment" class="health-card">
+                        <!-- Filled dynamically -->
+                    </div>
+                </div>
+
+                <!-- Category Breakdown -->
+                <div class="result-section categories-section">
+                    <h4><i class="fas fa-chart-bar"></i> توزيع الفئات</h4>
+                    <div id="categoryBreakdown" class="category-list">
+                        <!-- Filled dynamically -->
+                    </div>
+                </div>
+
+                <!-- Legend -->
+                <div class="result-section legend-section">
+                    <h4><i class="fas fa-palette"></i> دليل الألوان</h4>
+                    <div id="colorLegend" class="legend-grid">
+                        <!-- Filled dynamically -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Coordinate Display -->
+    <div id="coordsDisplay" class="coords-display">
+        <span id="latDisplay">خط العرض: --</span>
+        <span id="lngDisplay">خط الطول: --</span>
+    </div>
+
+    <!-- Scale Bar (Custom) -->
+    <div id="scaleInfo" class="scale-info"></div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="toast hidden">
+        <i class="toast-icon"></i>
+        <span class="toast-message"></span>
+    </div>
+
+    <!-- Fullscreen Image Modal -->
+    <div id="imageModal" class="modal hidden">
+        <div class="modal-content">
+            <button class="modal-close" id="closeModal">
+                <i class="fas fa-times"></i>
+            </button>
+            <img id="modalImage" src="" alt="صورة كاملة">
+            <div class="modal-info" id="modalInfo"></div>
+        </div>
+    </div>
+
+    <!-- Download Options Modal -->
+    <div id="downloadModal" class="modal hidden">
+        <div class="modal-content download-modal-content">
+            <button class="modal-close" id="closeDownloadModal">
+                <i class="fas fa-times"></i>
+            </button>
+            <h3 class="download-modal-title">
+                <i class="fas fa-download"></i>
+                خيارات التحميل
+            </h3>
+            <div class="download-options">
+                <button id="downloadOriginal" class="download-option-btn">
+                    <div class="download-option-icon">
+                        <i class="fas fa-expand"></i>
+                    </div>
+                    <div class="download-option-info">
+                        <span class="download-option-title">الصورة الكاملة</span>
+                        <span class="download-option-desc">صورة المنطقة المحددة كاملة (كما تظهر على الخريطة)</span>
+                    </div>
+                </button>
+                <button id="downloadCropped" class="download-option-btn">
+                    <div class="download-option-icon">
+                        <i class="fas fa-crop-alt"></i>
+                    </div>
+                    <div class="download-option-info">
+                        <span class="download-option-title">الصورة الدائرية</span>
+                        <span class="download-option-desc">صورة مقصوصة بشكل دائري</span>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Radius Input Modal -->
+    <div id="radiusModal" class="modal hidden">
+        <div class="modal-content" style="max-width: 400px; padding: 24px;">
+            <button class="modal-close" id="closeRadiusModal" type="button">
+                <i class="fas fa-times"></i>
+            </button>
+
+            <h3 style="text-align: center; margin-bottom: 8px; color: var(--text-primary);">
+                <i class="fas fa-circle" style="color: var(--primary-color); margin-left: 8px;"></i>
+                تحديد حجم الدائرة
+            </h3>
+            <p style="text-align: center; font-size: 13px; color: var(--text-secondary); margin-bottom: 20px;">
+                تم تحديد المركز، أدخل نصف القطر أو المساحة
+            </p>
+
+            <!-- Coordinates Display -->
+            <div id="modalCoordsDisplay"
+                style="background: var(--surface-hover); padding: 12px; border-radius: 8px; margin-bottom: 16px; text-align: center; font-family: monospace; direction: ltr;">
+                <!-- Filled by JS -->
+            </div>
+
+            <!-- Input Tabs -->
+            <div
+                style="display: flex; gap: 4px; background: var(--surface-hover); border-radius: 8px; padding: 4px; margin-bottom: 16px;">
+                <button type="button" class="radius-tab active" data-type="radius"
+                    style="flex: 1; padding: 8px; border: none; border-radius: 6px; background: var(--surface-color); cursor: pointer;">نصف
+                    القطر (متر)</button>
+                <button type="button" class="radius-tab" data-type="area"
+                    style="flex: 1; padding: 8px; border: none; border-radius: 6px; background: transparent; cursor: pointer;">المساحة</button>
+            </div>
+
+            <!-- Radius Input -->
+            <div id="radiusInputGroup" style="margin-bottom: 16px;">
+                <label style="font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; display: block;">نصف
+                    القطر بالمتر</label>
+                <input type="number" id="modalRadius" class="control-input" placeholder="مثال: 500" min="10" max="50000"
+                    step="10" value="500">
+            </div>
+
+            <!-- Area Input -->
+            <div id="areaInputGroup" style="margin-bottom: 16px; display: none;">
+                <label
+                    style="font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; display: block;">المساحة</label>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <div>
+                        <input type="number" id="modalHectares" class="control-input" placeholder="هكتار" min="0.01"
+                            step="0.01">
+                        <span style="font-size: 11px; color: var(--text-muted);">هكتار</span>
+                    </div>
+                    <div>
+                        <input type="number" id="modalFeddan" class="control-input" placeholder="فدان" min="0.01"
+                            step="0.01">
+                        <span style="font-size: 11px; color: var(--text-muted);">فدان</span>
+                    </div>
+                </div>
+            </div>
+
+            <button type="button" id="confirmDrawCircle" class="btn-primary" style="width: 100%;">
+                <i class="fas fa-check"></i>
+                رسم الدائرة
+            </button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ar.js"></script>
+
+    <!-- Your Existing Satellite Code -->
+    <script src="satellite_processor.js"></script>
+
+    <!-- New Map Code -->
+    <script src="map.js"></script>
+</body>
+
+</html>
